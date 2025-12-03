@@ -1,0 +1,53 @@
+# azure-pipelines.yml
+trigger:
+  branches:
+    include:
+      - main
+
+pool:
+  vmImage: 'ubuntu-latest'
+
+variables:
+  azureServiceConnection: 'Rwanda Education AI'  # replace with your service connection name
+  webAppName: 'educationai'                      # replace with your App Service name
+  packagePath: '$(Build.ArtifactStagingDirectory)/drop' # artifact location
+
+stages:
+  - stage: Build
+    displayName: Build
+    jobs:
+      - job: BuildJob
+        steps:
+          - task: UseDotNet@2
+            displayName: 'Install .NET SDK (example)'
+            inputs:
+              packageType: 'sdk'
+              version: '7.x'
+          - script: |
+              dotnet restore
+              dotnet build --configuration Release --no-restore
+              dotnet publish -c Release -o $(Build.ArtifactStagingDirectory)/drop
+            displayName: 'Build and publish'
+          - publish: $(Build.ArtifactStagingDirectory)/drop
+            artifact: drop
+
+  - stage: Deploy
+    displayName: Deploy
+    dependsOn: Build
+    jobs:
+      - deployment: DeployToWebApp
+        displayName: Deploy to Azure Web App
+        environment: 'dev'
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - download: current
+                  artifact: drop
+                - task: AzureWebApp@1
+                  displayName: 'Deploy Azure WebApp (zip)'
+                  inputs:
+                    azureSubscription: $(azureServiceConnection)
+                    appType: 'webApp'
+                    appName: $(webAppName)
+                    package: '$(Pipeline.Workspace)/drop'
